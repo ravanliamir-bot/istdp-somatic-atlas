@@ -68,28 +68,10 @@
     return m;
   }
 
-  addPart(new THREE.SphereGeometry(0.22, 24, 24), skinMat, 0, 1.56, 0);
-  addPart(new THREE.SphereGeometry(0.15, 20, 20), visceralMat, 0, 1.60, 0);
-  addPart(new THREE.CylinderGeometry(0.08, 0.10, 0.22, 16), muscleMat, 0, 1.30, 0);
-  const chestMesh = addPart(new THREE.CylinderGeometry(0.28, 0.23, 0.52, 20), muscleMat, 0, 1.00, 0);
-  addPart(new THREE.CylinderGeometry(0.23, 0.21, 0.44, 20), muscleMat, 0, 0.54, 0);
-  addPart(new THREE.CylinderGeometry(0.21, 0.23, 0.22, 20), skinMat, 0, 0.26, 0);
-  addPart(new THREE.CylinderGeometry(0.075, 0.065, 0.44, 14), muscleMat, 0.43, 0.96, 0, 0, 0, 0.28);
-  addPart(new THREE.CylinderGeometry(0.062, 0.048, 0.42, 14), muscleMat, 0.58, 0.56, 0.04, -0.15, 0, 0.18);
-  addPart(new THREE.SphereGeometry(0.065, 14, 14), skinMat, 0.64, 0.26, 0.10);
-  addPart(new THREE.CylinderGeometry(0.075, 0.065, 0.44, 14), muscleMat, -0.43, 0.96, 0, 0, 0, -0.28);
-  addPart(new THREE.CylinderGeometry(0.062, 0.048, 0.42, 14), muscleMat, -0.58, 0.56, 0.04, -0.15, 0, -0.18);
-  addPart(new THREE.SphereGeometry(0.065, 14, 14), skinMat, -0.64, 0.26, 0.10);
-  addPart(new THREE.CylinderGeometry(0.11, 0.085, 0.56, 16), muscleMat, 0.17, -0.05, 0);
-  addPart(new THREE.CylinderGeometry(0.08, 0.055, 0.54, 16), muscleMat, 0.17, -0.58, 0);
-  addPart(new THREE.BoxGeometry(0.12, 0.08, 0.24), skinMat, 0.17, -0.88, 0.06);
-  addPart(new THREE.CylinderGeometry(0.11, 0.085, 0.56, 16), muscleMat, -0.17, -0.05, 0);
-  addPart(new THREE.CylinderGeometry(0.08, 0.055, 0.54, 16), muscleMat, -0.17, -0.58, 0);
-  addPart(new THREE.BoxGeometry(0.12, 0.08, 0.24), skinMat, -0.17, -0.88, 0.06);
-
-  addPart(new THREE.SphereGeometry(0.075, 16, 16), visceralMat, 0.06, 1.00, 0.06);
-  addPart(new THREE.SphereGeometry(0.085, 16, 16), visceralMat, 0.06, 0.74, 0.05);
-  addPart(new THREE.TorusGeometry(0.09, 0.035, 12, 24), visceralMat, 0, 0.55, 0.04);
+  const {
+    spinePivot, chestMesh, diaphragmMesh, heartMesh, stomachMesh,
+    intestineMesh, neckPivot, shoulderPivotL, shoulderPivotR
+  } = window.createISTDPAnatomyRig(THREE, mannequinGroup, skinMat, muscleMat, visceralMat, state.visceralOpacity);
 
   // Somatization Inward-to-Outward Arrows (N19 Stomach)
   const somaArrowsGroup = new THREE.Group();
@@ -121,6 +103,94 @@
     new THREE.Vector3(0, 0.85, 0.16)
   ]);
   mannequinGroup.add(new THREE.Line(beamGeo, beamMat));
+
+  // Custom GLSL Somatic Wave Interference Field
+  const somaticUniforms = {
+    uTime: { value: 0 },
+    uStriated: { value: 0.25 },
+    uSympathetic: { value: 0.1 },
+    uVisceral: { value: 0.0 },
+    uPrimal: { value: 0.0 }
+  };
+  const somaticFieldMat = new THREE.ShaderMaterial({
+    uniforms: somaticUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vPos;
+      uniform float uTime;
+      uniform float uStriated;
+      uniform float uVisceral;
+      uniform float uPrimal;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float tremor = sin(p.y * 28.0 + uTime * 18.0) * 0.012 * uStriated;
+        float sag = -0.04 * uVisceral * (1.0 - uv.y);
+        float swell = sin(uv.y * 6.2831 - uTime * 3.5) * 0.025 * uPrimal;
+        p.x += tremor + swell;
+        p.y += sag;
+        vPos = p;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vUv;
+      varying vec3 vPos;
+      uniform float uTime;
+      uniform float uStriated;
+      uniform float uSympathetic;
+      uniform float uVisceral;
+      uniform float uPrimal;
+      void main() {
+        float wStriated = 0.5 + 0.5 * sin(vUv.y * 36.0 + uTime * 10.0);
+        float wSymp = 0.5 + 0.5 * sin(length(vUv - vec2(0.5, 0.72)) * 22.0 - uTime * 9.0);
+        float wVisc = 0.5 + 0.5 * sin(length(vUv - vec2(0.5, 0.38)) * 18.0 - uTime * 4.5);
+        float wPrimal = smoothstep(0.0, 1.0, fract(vUv.y - uTime * 0.45));
+
+        vec3 cStriated = vec3(0.06, 0.72, 0.51) * wStriated * uStriated;
+        vec3 cSymp = vec3(0.96, 0.62, 0.04) * wSymp * uSympathetic;
+        vec3 cVisc = vec3(0.95, 0.25, 0.37) * wVisc * uVisceral;
+        vec3 cPrimal = vec3(0.98, 0.80, 0.08) * wPrimal * uPrimal;
+
+        vec3 col = cStriated + cSymp + cVisc + cPrimal;
+        float alpha = clamp((uStriated * 0.28 + uSympathetic * 0.32 + uVisceral * 0.38 + uPrimal * 0.45), 0.0, 0.72);
+        gl_FragColor = vec4(col, alpha * (0.35 + 0.65 * sin(vUv.x * 3.14159)));
+      }
+    `
+  });
+  const somaticFieldMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.25, 1.18, 28, 24, true), somaticFieldMat);
+  somaticFieldMesh.position.set(0, 1.06, 0);
+  mannequinGroup.add(somaticFieldMesh);
+
+  const emotionMix = { striated: 0.25, sympathetic: 0.1, visceral: 0.0, primal: 0.0, mode: 'mixed' };
+  const physicsState = { slumpY: 0, slumpVel: 0, tiltX: 0 };
+
+  function syncMixerUI() {
+    const map = [
+      ['mix-striated', 'val-mix-striated', emotionMix.striated],
+      ['mix-sympathetic', 'val-mix-sympathetic', emotionMix.sympathetic],
+      ['mix-visceral', 'val-mix-visceral', emotionMix.visceral],
+      ['mix-primal', 'val-mix-primal', emotionMix.primal]
+    ];
+    map.forEach(([id, valId, v]) => {
+      const el = document.getElementById(id);
+      const valEl = document.getElementById(valId);
+      if (el) el.value = Math.round(v * 100);
+      if (valEl) valEl.textContent = Math.round(v * 100) + '%';
+    });
+    const activeChannels = [emotionMix.striated, emotionMix.sympathetic, emotionMix.visceral, emotionMix.primal].filter(x => x > 0.15).length;
+    const stiffEl = document.getElementById('phys-stiffness');
+    const interEl = document.getElementById('phys-interference');
+    const clarEl = document.getElementById('phys-clarity');
+    if (stiffEl) stiffEl.textContent = emotionMix.visceral > 0.55 ? 'افت شدید (شل‌شدگی)' : (emotionMix.striated > 0.6 ? 'سفتی و قفل عضلانی' : 'متعادل');
+    if (interEl) interEl.textContent = activeChannels >= 2 ? `تداخل ${activeChannels} موج هم‌زمان` : (activeChannels === 1 ? 'تک‌کانال' : 'آرام');
+    const clarity = Math.max(15, Math.round(100 - emotionMix.visceral * 75));
+    if (clarEl) clarEl.textContent = clarity + '%';
+  }
 
   const nodeMeshes = [];
   const clickableMeshes = [];
@@ -253,6 +323,19 @@
   }
 
   function applyPreset(code) {
+    const presetObj = PRESETS_DATA.find(x => x.code === code);
+    if (presetObj) {
+      if (presetObj.light === 'GREEN' && presetObj.mode === 'ragePassage') {
+        Object.assign(emotionMix, { striated: 0.35, sympathetic: 0.15, visceral: 0.0, primal: 0.95 });
+      } else if (presetObj.light === 'GREEN') {
+        Object.assign(emotionMix, { striated: 0.65, sympathetic: 0.15, visceral: 0.0, primal: 0.1 });
+      } else if (presetObj.light === 'YELLOW') {
+        Object.assign(emotionMix, { striated: 0.4, sympathetic: 0.75, visceral: 0.35, primal: 0.0 });
+      } else {
+        Object.assign(emotionMix, { striated: 0.1, sympathetic: 0.45, visceral: 0.9, primal: 0.0 });
+      }
+      syncMixerUI();
+    }
     state.activePresetCode = code;
     const p = PRESETS_DATA.find(x => x.code === code) || PRESETS_DATA[0];
     document.getElementById('active-preset-code').textContent = p.code;
@@ -611,6 +694,36 @@
     });
   }
 
+  ['striated', 'sympathetic', 'visceral', 'primal'].forEach(key => {
+    const el = document.getElementById('mix-' + key);
+    if (el) {
+      el.addEventListener('input', (e) => {
+        emotionMix.mode = 'mixed';
+        emotionMix[key] = Number(e.target.value) / 100;
+        syncMixerUI();
+      });
+    }
+  });
+  const btnMixed = document.getElementById('btn-mode-mixed');
+  const btnSeq = document.getElementById('btn-mode-seq');
+  if (btnMixed && btnSeq) {
+    btnMixed.addEventListener('click', () => {
+      emotionMix.mode = 'mixed';
+      btnMixed.className = 'text-[11px] px-2.5 py-1 rounded-lg bg-sky-600 text-white font-bold';
+      btnSeq.className = 'text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700';
+      showToast('حالت ترکیب هم‌زمان فعال شد.');
+    });
+    btnSeq.addEventListener('click', () => {
+      emotionMix.mode = 'sequential';
+      state.timelinePlaying = true;
+      state.timelineTime = 0;
+      btnSeq.className = 'text-[11px] px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold';
+      btnMixed.className = 'text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700';
+      showToast('پخش توالی خُردخُرد (0s تا 15s) آغاز شد.');
+    });
+  }
+  syncMixerUI();
+
   let lastClock = performance.now();
   function animate(now) {
     requestAnimationFrame(animate);
@@ -645,7 +758,6 @@
     const preset = PRESETS_DATA.find(x => x.code === state.activePresetCode) || PRESETS_DATA[0];
     const t = now * 0.004;
 
-    // Golden upward wave index for ragePassage
     const rageOrder = ['N13', 'N12', 'N11', 'N09', 'N04', 'N02', 'N24'];
     const wavePhase = (state.timelineTime % 3) / 3;
 
@@ -677,21 +789,58 @@
       }
     });
 
-    // Somatization inward-to-outward 3D arrows
     somaArrowsGroup.visible = (preset.mode === 'somatization' && state.activeTab !== 'live');
     if (somaArrowsGroup.visible) {
       const s = 0.85 + 0.3 * Math.sin(t * 2.5);
       somaArrowsGroup.scale.setScalar(s);
     }
 
-    // Posture shifts (helplessness slump vs rage upright)
-    if (preset.mode === 'helplessness' && state.activeTab !== 'live') {
-      mannequinGroup.position.y = -0.05;
-    } else {
-      mannequinGroup.position.y = 0;
+    if (emotionMix.mode === 'sequential' && state.timelinePlaying) {
+      const tt = state.timelineTime;
+      emotionMix.striated = Math.max(0, Math.min(1, tt < 4 ? tt / 3.0 : Math.max(0.2, 1 - (tt - 4) / 6)));
+      emotionMix.sympathetic = Math.max(0, Math.min(1, tt > 3 && tt < 9 ? (tt - 3) / 3.0 : (tt >= 9 ? Math.max(0.1, 1 - (tt - 9) / 4) : 0)));
+      emotionMix.visceral = Math.max(0, Math.min(1, tt > 6.5 && tt < 11.5 ? (tt - 6.5) / 2.5 : (tt >= 11.5 ? Math.max(0, 1 - (tt - 11.5) / 2.5) : 0)));
+      emotionMix.primal = Math.max(0, Math.min(1, tt > 10.5 ? (tt - 10.5) / 3.0 : 0));
+      syncMixerUI();
     }
 
-    chestMesh.scale.set(preset.mode === 'sighing' ? 1 + 0.06 * Math.sin(t * 0.8) : 1, 1, preset.mode === 'sighing' ? 1 + 0.06 * Math.sin(t * 0.8) : 1);
+    somaticUniforms.uTime.value = now * 0.001;
+    somaticUniforms.uStriated.value += (emotionMix.striated - somaticUniforms.uStriated.value) * 0.12;
+    somaticUniforms.uSympathetic.value += (emotionMix.sympathetic - somaticUniforms.uSympathetic.value) * 0.12;
+    somaticUniforms.uVisceral.value += (emotionMix.visceral - somaticUniforms.uVisceral.value) * 0.12;
+    somaticUniforms.uPrimal.value += (emotionMix.primal - somaticUniforms.uPrimal.value) * 0.12;
+
+    const targetSlump = (preset.mode === 'helplessness' ? -0.06 : 0) - emotionMix.visceral * 0.08 + emotionMix.primal * 0.03;
+    const springForce = (targetSlump - physicsState.slumpY) * 28.0;
+    physicsState.slumpVel = (physicsState.slumpVel + springForce * dt) * 0.82;
+    physicsState.slumpY += physicsState.slumpVel * dt;
+    mannequinGroup.position.y = physicsState.slumpY;
+
+    const tunnelEl = document.getElementById('tunnel-vision-overlay');
+    if (tunnelEl) {
+      const tunnelAlpha = (preset.mode === 'perceptual' || preset.mode === 'dissociation') ? 0.85 : Math.max(0, (emotionMix.visceral - 0.35) * 1.25);
+      tunnelEl.style.opacity = Math.min(0.95, tunnelAlpha).toFixed(2);
+    }
+
+    const breathAmp = (preset.mode === 'sighing' ? 0.075 : 0.02) + emotionMix.primal * 0.04;
+    const breathWave = Math.sin(t * 0.85);
+    chestMesh.scale.set(1 + breathAmp * breathWave, 1 + breathAmp * 0.3 * breathWave, 1 + breathAmp * breathWave);
+    diaphragmMesh.position.y = 0.42 - breathAmp * 0.4 * breathWave;
+
+    const bpmScale = 1.0 + emotionMix.sympathetic * 1.4;
+    const beatPhase = (t * bpmScale) % (Math.PI * 2);
+    const lubDub = Math.exp(-Math.pow((beatPhase - 0.8) * 3.5, 2)) * 0.18 + Math.exp(-Math.pow((beatPhase - 1.5) * 4.5, 2)) * 0.11;
+    heartMesh.scale.setScalar(1 + lubDub);
+
+    const churn = 1 + emotionMix.visceral * 0.12 * Math.sin(t * 2.4);
+    stomachMesh.scale.set(churn, 1 / Math.sqrt(churn), churn);
+    intestineMesh.scale.set(1 + emotionMix.visceral * 0.08 * Math.cos(t * 2.0), 1, churn);
+
+    const shrugY = 0.84 + emotionMix.striated * 0.06 - emotionMix.visceral * 0.04;
+    shoulderPivotL.position.y = shrugY;
+    shoulderPivotR.position.y = shrugY;
+    spinePivot.rotation.x = emotionMix.visceral * 0.14 - emotionMix.primal * 0.05;
+    neckPivot.rotation.x = emotionMix.visceral * 0.18;
     fogMat.opacity = ((preset.mode === 'perceptual' || preset.mode === 'dissociation') && state.activeTab !== 'live') ? 0.28 + 0.12 * Math.sin(t * 2) : 0;
     ghostMat.opacity = (preset.mode === 'dissociation' && state.activeTab !== 'live') ? 0.25 + 0.1 * Math.sin(t) : 0;
     renderer.render(scene, camera);
