@@ -1,10 +1,17 @@
 (() => {
   const { NODES_DATA, PRESETS_DATA, QUIZ_DATA, EVAL_ITEMS } = window.ISTDP_DATA;
+  const STORYBOARDS = window.ISTDP_STORYBOARDS || [];
+  const EXTRA = window.ISTDP_EXTRA || { SPECTRUMS: [], EXTRA_QUIZ: [] };
+  const ALL_QUIZ = [...QUIZ_DATA, ...EXTRA.EXTRA_QUIZ];
 
   let state = {
     activeTab: 'atlas',
     activePresetCode: 'P01',
     selectedNodeId: 'N01',
+    activeStoryboardId: null,
+    activeFrameIdx: 0,
+    autoPauseDecision: true,
+    decisionPausedAt: -1,
     liveLight: 'GREEN',
     liveObserver: true,
     liveNodes: new Set(['N01', 'N02', 'N24']),
@@ -84,6 +91,20 @@
   addPart(new THREE.SphereGeometry(0.085, 16, 16), visceralMat, 0.06, 0.74, 0.05);
   addPart(new THREE.TorusGeometry(0.09, 0.035, 12, 24), visceralMat, 0, 0.55, 0.04);
 
+  // Somatization Inward-to-Outward Arrows (N19 Stomach)
+  const somaArrowsGroup = new THREE.Group();
+  somaArrowsGroup.position.set(0.07, 0.74, 0.07);
+  [
+    [0, 0, 1], [0.7, 0.3, 0.7], [-0.7, 0.3, 0.7], [0, -0.5, 0.85]
+  ].forEach(([dx, dy, dz]) => {
+    const dir = new THREE.Vector3(dx, dy, dz).normalize();
+    const arrow = new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0, 0), 0.28, 0xf43f5e, 0.08, 0.05);
+    somaArrowsGroup.add(arrow);
+  });
+  somaArrowsGroup.visible = false;
+  mannequinGroup.add(somaArrowsGroup);
+
+  // Perceptual Fog & Dissociation Ghost
   const fogMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.0, wireframe: true });
   const perceptualFog = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 24), fogMat);
   perceptualFog.position.set(0, 1.58, 0);
@@ -273,6 +294,71 @@
     renderNodeChips();
   }
 
+  function renderSpectrums() {
+    const wrap = document.getElementById('spectrum-bar');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    EXTRA.SPECTRUMS.forEach(sp => {
+      const btn = document.createElement('button');
+      const isSelected = state.activePresetCode === sp.preset;
+      btn.className = `text-right p-2 rounded-xl border text-[11px] transition ${isSelected ? 'bg-sky-500/15 border-sky-400 text-white' : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800'}`;
+      btn.innerHTML = `<div class="font-bold">${sp.label}</div><div class="text-[10px] text-slate-400 mt-0.5 line-clamp-2">${sp.desc}</div>`;
+      btn.addEventListener('click', () => {
+        state.activeStoryboardId = null;
+        renderStoryboards();
+        applyPreset(sp.preset);
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function renderStoryboards() {
+    const selWrap = document.getElementById('storyboard-selector');
+    const framesWrap = document.getElementById('storyboard-frames');
+    if (!selWrap || !framesWrap) return;
+
+    selWrap.innerHTML = '';
+    STORYBOARDS.forEach(sb => {
+      const active = sb.id === state.activeStoryboardId;
+      const btn = document.createElement('button');
+      btn.className = `px-2.5 py-1.5 rounded-lg text-[11px] border transition ${active ? 'bg-emerald-600 border-emerald-400 text-white font-bold' : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'}`;
+      btn.textContent = `${sb.id}: ${sb.title.replace(/استوری‌بورد \d+: /, '')}`;
+      btn.addEventListener('click', () => {
+        state.activeStoryboardId = sb.id;
+        state.activeFrameIdx = 0;
+        state.timelineTime = 0;
+        state.decisionPausedAt = -1;
+        state.timelinePlaying = true;
+        applyPreset(sb.frames[0].preset);
+        renderStoryboards();
+      });
+      selWrap.appendChild(btn);
+    });
+
+    const activeSb = STORYBOARDS.find(x => x.id === state.activeStoryboardId);
+    framesWrap.innerHTML = '';
+    if (!activeSb) {
+      framesWrap.innerHTML = '<div class="text-[11px] text-slate-400 col-span-5">یک استوری‌بورد را انتخاب کنید تا توالی ۵ فریمی روی ماکت و تایم‌لاین ۱۵ ثانیه‌ای اجرا شود.</div>';
+      return;
+    }
+
+    activeSb.frames.forEach((f, idx) => {
+      const isCur = idx === state.activeFrameIdx;
+      const card = document.createElement('button');
+      card.className = `text-right p-2 rounded-xl border transition text-[10px] leading-relaxed ${
+        isCur ? 'bg-sky-500/20 border-sky-400 text-white' : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+      }`;
+      card.innerHTML = `<div class="font-bold ${f.decisionPoint ? 'text-amber-400' : 'text-sky-400'}">${f.label} (${f.t}s)</div><div class="mt-1">${f.text}</div>`;
+      card.addEventListener('click', () => {
+        state.activeFrameIdx = idx;
+        state.timelineTime = f.t;
+        applyPreset(f.preset);
+        renderStoryboards();
+      });
+      framesWrap.appendChild(card);
+    });
+  }
+
   function renderPresetsGrid() {
     const grid = document.getElementById('presets-grid');
     grid.innerHTML = '';
@@ -282,7 +368,12 @@
       const btn = document.createElement('button');
       btn.className = `text-right p-2.5 rounded-xl border transition-all flex items-start gap-2 ${active ? 'bg-emerald-500/15 border-emerald-500/60 text-white' : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800/80'}`;
       btn.innerHTML = `<span class="w-2.5 h-2.5 rounded-full ${dotColor} mt-1 shrink-0"></span><div class="min-w-0"><div class="text-[11px] font-bold text-slate-400">${p.code}</div><div class="text-xs font-semibold truncate">${p.title}</div></div>`;
-      btn.addEventListener('click', () => applyPreset(p.code));
+      btn.addEventListener('click', () => {
+        state.activeStoryboardId = null;
+        renderStoryboards();
+        applyPreset(p.code);
+        renderSpectrums();
+      });
       grid.appendChild(btn);
     });
   }
@@ -307,8 +398,9 @@
   }
 
   function renderQuiz() {
-    const q = QUIZ_DATA[state.quizIndex];
+    const q = ALL_QUIZ[state.quizIndex];
     document.getElementById('quiz-index-label').textContent = state.quizIndex + 1;
+    document.getElementById('quiz-total-label').textContent = ALL_QUIZ.length;
     document.getElementById('quiz-score').textContent = state.quizScore;
     document.getElementById('quiz-item-title').textContent = q.title;
     document.getElementById('quiz-preset-ref').textContent = `پیش‌تنظیم ماکت: ${q.preset}`;
@@ -467,11 +559,14 @@
 
   document.getElementById('btn-play-timeline').addEventListener('click', () => { state.timelinePlaying = !state.timelinePlaying; });
   document.getElementById('btn-slowmo').addEventListener('click', (e) => { state.slowMo = !state.slowMo; e.target.classList.toggle('bg-emerald-600', state.slowMo); });
-  document.getElementById('btn-reset-timeline').addEventListener('click', () => { state.timelineTime = 0; });
+  document.getElementById('btn-reset-timeline').addEventListener('click', () => { state.timelineTime = 0; state.decisionPausedAt = -1; });
   document.getElementById('timeline-scrubber').addEventListener('input', (e) => { state.timelineTime = parseFloat(e.target.value); });
 
+  const autoPauseCb = document.getElementById('chk-autopause');
+  if (autoPauseCb) autoPauseCb.addEventListener('change', (e) => { state.autoPauseDecision = e.target.checked; });
+
   document.getElementById('btn-prev-quiz').addEventListener('click', () => { if (state.quizIndex > 0) { state.quizIndex--; renderQuiz(); } });
-  document.getElementById('btn-next-quiz').addEventListener('click', () => { if (state.quizIndex < QUIZ_DATA.length - 1) { state.quizIndex++; renderQuiz(); } });
+  document.getElementById('btn-next-quiz').addEventListener('click', () => { if (state.quizIndex < ALL_QUIZ.length - 1) { state.quizIndex++; renderQuiz(); } });
   document.getElementById('btn-restart-quiz').addEventListener('click', () => { state.quizIndex = 0; state.quizScore = 0; state.quizAnswered = {}; renderQuiz(); });
 
   document.querySelectorAll('.live-light-btn').forEach(btn => {
@@ -497,6 +592,25 @@
     } else showToast('گزارش جلسه ثبت شد.');
   });
 
+  const exportAuditBtn = document.getElementById('btn-export-audit');
+  if (exportAuditBtn) {
+    exportAuditBtn.addEventListener('click', () => {
+      const payload = {
+        nodesCount: NODES_DATA.length,
+        presetsCount: PRESETS_DATA.length,
+        storyboardsCount: STORYBOARDS.length,
+        quizCount: ALL_QUIZ.length,
+        quizScore: state.quizScore,
+        evalCheckedCount: state.evalChecked.size,
+        evalCheckedIndices: Array.from(state.evalChecked)
+      };
+      const jsonStr = JSON.stringify(payload, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(jsonStr).then(() => showToast('گزارش JSON ممیزی علمی کپی شد.')).catch(() => showToast('گزارش ممیزی آماده شد.'));
+      } else showToast('گزارش ممیزی ثبت شد.');
+    });
+  }
+
   let lastClock = performance.now();
   function animate(now) {
     requestAnimationFrame(animate);
@@ -506,6 +620,23 @@
       state.timelineTime = (state.timelineTime + dt * (state.slowMo ? 0.5 : 1)) % 15;
       document.getElementById('timeline-scrubber').value = state.timelineTime.toFixed(1);
       document.getElementById('timeline-sec').textContent = state.timelineTime.toFixed(1);
+
+      if (state.activeStoryboardId) {
+        const sb = STORYBOARDS.find(x => x.id === state.activeStoryboardId);
+        if (sb) {
+          const frameIdx = Math.min(4, Math.floor(state.timelineTime / 3));
+          if (frameIdx !== state.activeFrameIdx) {
+            state.activeFrameIdx = frameIdx;
+            applyPreset(sb.frames[frameIdx].preset);
+            renderStoryboards();
+            if (state.autoPauseDecision && sb.frames[frameIdx].decisionPoint && state.decisionPausedAt !== frameIdx) {
+              state.decisionPausedAt = frameIdx;
+              state.timelinePlaying = false;
+              showToast('توقف خودکار در نقطه تصمیم چراغ (فریم ۳)');
+            }
+          }
+        }
+      }
     }
     camera.position.lerp(targetCamPos, 0.08);
     camera.lookAt(targetLookAt);
@@ -514,21 +645,29 @@
     const preset = PRESETS_DATA.find(x => x.code === state.activePresetCode) || PRESETS_DATA[0];
     const t = now * 0.004;
 
+    // Golden upward wave index for ragePassage
+    const rageOrder = ['N13', 'N12', 'N11', 'N09', 'N04', 'N02', 'N24'];
+    const wavePhase = (state.timelineTime % 3) / 3;
+
     nodeMeshes.forEach(mesh => {
-      const isActive = activeSet.has(mesh.userData.nodeId);
-      const isSelected = mesh.userData.nodeId === state.selectedNodeId;
+      const id = mesh.userData.nodeId;
+      const isActive = activeSet.has(id);
+      const isSelected = id === state.selectedNodeId;
       if (isActive) {
         let pulse = 1 + 0.25 * Math.sin(t * 1.8);
-        mesh.scale.setScalar(isSelected ? pulse * 1.25 : pulse);
-        mesh.material.opacity = 0.95;
-        mesh.material.emissiveIntensity = 0.9;
         if (preset.mode === 'ragePassage' && state.activeTab !== 'live') {
+          const idx = rageOrder.indexOf(id);
+          const dist = idx >= 0 ? Math.abs(wavePhase - idx / rageOrder.length) : 1;
+          pulse = dist < 0.22 ? 1.55 : 1.05;
           mesh.material.color.setHex(0xfacc15); mesh.material.emissive.setHex(0xfacc15);
         } else if (preset.mode === 'griefRelief' && state.activeTab !== 'live') {
           mesh.material.color.setHex(0x60a5fa); mesh.material.emissive.setHex(0x3b82f6);
         } else {
           mesh.material.color.setHex(mesh.userData.baseColor); mesh.material.emissive.setHex(mesh.userData.baseColor);
         }
+        mesh.scale.setScalar(isSelected ? pulse * 1.25 : pulse);
+        mesh.material.opacity = 0.95;
+        mesh.material.emissiveIntensity = 0.9;
         mesh.position.x = preset.mode === 'tremor' ? mesh.userData.basePos[0] + Math.sin(t * 18) * 0.008 : mesh.userData.basePos[0];
       } else {
         mesh.scale.setScalar(isSelected ? 1.15 : 0.7);
@@ -537,6 +676,20 @@
         mesh.position.x = mesh.userData.basePos[0];
       }
     });
+
+    // Somatization inward-to-outward 3D arrows
+    somaArrowsGroup.visible = (preset.mode === 'somatization' && state.activeTab !== 'live');
+    if (somaArrowsGroup.visible) {
+      const s = 0.85 + 0.3 * Math.sin(t * 2.5);
+      somaArrowsGroup.scale.setScalar(s);
+    }
+
+    // Posture shifts (helplessness slump vs rage upright)
+    if (preset.mode === 'helplessness' && state.activeTab !== 'live') {
+      mannequinGroup.position.y = -0.05;
+    } else {
+      mannequinGroup.position.y = 0;
+    }
 
     chestMesh.scale.set(preset.mode === 'sighing' ? 1 + 0.06 * Math.sin(t * 0.8) : 1, 1, preset.mode === 'sighing' ? 1 + 0.06 * Math.sin(t * 0.8) : 1);
     fogMat.opacity = ((preset.mode === 'perceptual' || preset.mode === 'dissociation') && state.activeTab !== 'live') ? 0.28 + 0.12 * Math.sin(t * 2) : 0;
@@ -553,6 +706,8 @@
 
   lucide.createIcons();
   applyPreset('P01');
+  renderSpectrums();
+  renderStoryboards();
   renderLiveNodesGrid();
   renderLiveLogs();
   renderEvalChecklist();
