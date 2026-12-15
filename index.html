@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>اطلس آناتومیک و شبیه‌ساز بالینی ISTDP</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Vazirmatn', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #0b0f17;
+      color: #e2e8f0;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #111827; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    .glass-panel {
+      background: rgba(17, 24, 39, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.6);
+    }
+    .pulse-ring {
+      animation: pulseRing 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(1.06); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+  <header class="sticky top-0 z-30 glass-panel border-b border-slate-800 px-4 py-3">
+    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 to-sky-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+          <i data-lucide="activity" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-100 leading-tight">اطلس آناتومیک و شبیه‌ساز بالینی ISTDP</h1>
+          <p class="text-xs text-slate-400">۲۴ گره بدنی · ۱۲ پیش‌تنظیم بالینی · سیستم چراغ سبز و قرمز · سوپرویژن لایو</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800" id="main-nav">
+        <button data-tab="atlas" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-emerald-600 text-white shadow-sm">ماکت سه‌بعدی و پیش‌تنظیم‌ها</button>
+        <button data-tab="quiz" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-800">شبیه‌ساز آزمون (۸ کیس)</button>
+        <button data-tab="live" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-800">آموزش لایو و سوپرویژن</button>
+        <button data-tab="reference" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-800">اطلس مرجع و فرم ارزیابی</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <section id="stage-column" class="lg:col-span-5 flex flex-col gap-3">
+      <div class="glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="traffic-light-badge" class="px-3.5 py-1.5 rounded-xl font-bold text-sm flex items-center gap-2 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            <span id="traffic-dot" class="w-3 h-3 rounded-full bg-emerald-400 pulse-ring"></span>
+            <span id="traffic-label">چراغ سبز (GREEN)</span>
+          </div>
+          <div class="text-xs text-slate-300">
+            <div class="text-slate-400">اتصال منِ مشاهده‌گر (N24)</div>
+            <div id="observer-status" class="font-semibold text-emerald-400">متصل و فعال</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="text-left">
+            <div class="text-[11px] text-slate-400">ظرفیت تحمل ایگو</div>
+            <div class="flex items-center gap-2">
+              <div class="w-24 h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="capacity-bar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 82%"></div>
+              </div>
+              <span id="capacity-value" class="text-xs font-bold text-slate-200">82%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="relative glass-panel rounded-2xl overflow-hidden border border-slate-800" style="height: 460px;">
+        <div id="three-container" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+
+        <div class="absolute top-3 right-3 flex flex-col gap-1.5 z-10">
+          <button data-cam="front" class="cam-btn px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-[11px] text-slate-200 border border-slate-700/80">نمای روبرو</button>
+          <button data-cam="threeQuarter" class="cam-btn px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-[11px] text-slate-200 border border-slate-700/80">نمای سه‌رخ</button>
+          <button data-cam="head" class="cam-btn px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-[11px] text-slate-200 border border-slate-700/80">زوم سر و ادراک</button>
+          <button data-cam="torso" class="cam-btn px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-[11px] text-slate-200 border border-slate-700/80">زوم تنه و احشا</button>
+          <button data-cam="hands" class="cam-btn px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-[11px] text-slate-200 border border-slate-700/80">زوم دست‌ها</button>
+        </div>
+
+        <div class="absolute top-3 left-3 z-10 max-w-[55%]">
+          <div id="canvas-preset-pill" class="px-3 py-1.5 rounded-xl bg-slate-900/85 border border-slate-700/80 text-xs text-slate-200">
+            <span class="font-bold text-emerald-400" id="active-preset-code">P01</span> — <span id="active-preset-title">تنش انتهایی خفیف</span>
+          </div>
+        </div>
+
+        <div class="absolute bottom-3 right-3 left-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div class="flex flex-wrap items-center gap-2 bg-slate-950/80 px-2.5 py-1.5 rounded-xl border border-slate-800/80 text-[10px] text-slate-300 pointer-events-auto">
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400"></span>مخطط (سوماتوموتور)</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span>سمپاتیک</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>پاراسمپاتیک / ادراکی</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-yellow-400"></span>عبور هیجان</span>
+          </div>
+          <div class="text-[10px] text-slate-400 bg-slate-950/80 px-2 py-1 rounded-lg border border-slate-800/80">چرخش ۳۶۰° با درگ · کلیک روی گره‌ها</div>
+        </div>
+      </div>
+
+      <div class="glass-panel rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+            <i data-lucide="layers" class="w-4 h-4 text-sky-400"></i>
+            کنترل شفافیت لایه‌های X-Ray
+          </span>
+          <button id="btn-xray-preset" class="text-[11px] px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition">حالت X-Ray احشایی</button>
+        </div>
+        <div class="grid grid-cols-3 gap-3 text-[11px]">
+          <div>
+            <div class="flex justify-between text-slate-400 mb-1"><span>پوست و قامت</span><span id="val-skin">35%</span></div>
+            <input id="slider-skin" type="range" min="5" max="100" value="35" class="w-full accent-slate-400 cursor-pointer" />
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400 mb-1"><span>عضلات مخطط</span><span id="val-muscle">85%</span></div>
+            <input id="slider-muscle" type="range" min="10" max="100" value="85" class="w-full accent-sky-400 cursor-pointer" />
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400 mb-1"><span>احشا و مغز</span><span id="val-visceral">90%</span></div>
+            <input id="slider-visceral" type="range" min="10" max="100" value="90" class="w-full accent-rose-400 cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-800/80 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <button id="btn-play-timeline" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium flex items-center gap-1">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                <span id="play-btn-text">توقف / پخش</span>
+              </button>
+              <button id="btn-slowmo" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">0.5x</button>
+              <button id="btn-reset-timeline" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">بازنشانی</button>
+            </div>
+            <div class="text-xs font-mono text-slate-300"><span id="timeline-sec">0.0</span> / 15.0s</div>
+          </div>
+          <input id="timeline-scrubber" type="range" min="0" max="15" step="0.1" value="0" class="w-full accent-emerald-500 cursor-pointer" />
+          <div class="relative h-32">
+            <canvas id="waveform-chart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="content-column" class="lg:col-span-7 flex flex-col gap-4">
+      <div id="tab-atlas" class="tab-panel space-y-4">
+        <div class="glass-panel rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <i data-lucide="sliders" class="w-4 h-4 text-emerald-400"></i>
+              ۱۲ پیش‌تنظیم بالینی ماکت (P01 تا P12)
+            </h2>
+            <span class="text-[11px] text-slate-400">انتخاب کنید تا لایه‌ها، چراغ و موج زمانی تغییر کنند</span>
+          </div>
+          <div id="presets-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <span id="detail-code" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">P01</span>
+              <h3 id="detail-title" class="text-base font-bold text-white mt-1">تنش انتهایی خفیف</h3>
+              <p id="detail-subtitle" class="text-xs text-slate-400 mt-0.5">استوری‌بورد ۱ · چراغ سبز کلاسیک</p>
+            </div>
+            <div class="text-left bg-slate-900/90 px-3 py-2 rounded-xl border border-slate-800 max-w-xs">
+              <div class="text-[10px] text-emerald-400 font-semibold">تصمیم صحیح درمانگر</div>
+              <div id="detail-intervention" class="text-xs text-slate-200 mt-0.5">ادامه کاوش و شفاف‌سازی دفاع تاکتیکی</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-800/80">
+              <div class="font-bold text-sky-400 mb-1">۱. منظر بالینی-روان‌پویشی</div>
+              <p id="persp-clinical" class="text-slate-300 leading-relaxed"></p>
+            </div>
+            <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-800/80">
+              <div class="font-bold text-emerald-400 mb-1">۲. منظر بدنی-آناتومیک و سوماتیک</div>
+              <p id="persp-somatic" class="text-slate-300 leading-relaxed"></p>
+            </div>
+            <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-800/80">
+              <div class="font-bold text-amber-400 mb-1">۳. منظر عصب‌زیستی و خودمختار</div>
+              <p id="persp-neuro" class="text-slate-300 leading-relaxed"></p>
+            </div>
+            <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-800/80">
+              <div class="font-bold text-purple-400 mb-1">۴. راهنمای پایش لحظه‌ای و خطاهای رایج</div>
+              <p id="persp-pedagogy" class="text-slate-300 leading-relaxed"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <i data-lucide="crosshair" class="w-4 h-4 text-sky-400"></i>
+              بازرس گره آناتومیک (کلیک روی ماکت یا انتخاب از فهرست)
+            </h3>
+            <span id="node-badge" class="text-xs font-mono px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">N01</span>
+          </div>
+          <div id="node-inspector-card" class="bg-slate-900/80 rounded-xl p-3 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+            <div>
+              <div id="insp-name" class="text-sm font-bold text-white">شست راست و چپ</div>
+              <div id="insp-meta" class="text-xs text-slate-400 mt-0.5">لایه: عضلات اسکلتی (مخطط) · کانال: سوماتوموتور (انتهایی)</div>
+            </div>
+            <div class="bg-slate-950/80 px-3 py-2 rounded-lg border border-slate-800 text-xs text-emerald-300 max-w-sm">
+              <span class="text-slate-400 block text-[10px]">پرسش بالینی درمانگر:</span>
+              <span id="insp-question">«الان متوجه حرکت شست دستتان هستید؟»</span>
+            </div>
+          </div>
+          <div id="node-chips-list" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <div id="tab-quiz" class="tab-panel hidden space-y-4">
+        <div class="glass-panel rounded-2xl p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <h2 class="text-base font-bold text-white">شبیه‌ساز آزمون تشخیصی روی ماکت سه‌بعدی</h2>
+              <p class="text-xs text-slate-400">بر اساس بانک تمرین بخش سوم و کیس‌های بالینی بخش پنجم</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200">آیتم <span id="quiz-index-label">۱</span> از ۸</span>
+              <span class="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">امتیاز: <span id="quiz-score">۰</span></span>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-4 space-y-2">
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span id="quiz-item-title" class="font-bold text-sky-400"></span>
+              <span id="quiz-preset-ref" class="font-mono bg-slate-800 px-2 py-0.5 rounded"></span>
+            </div>
+            <blockquote id="quiz-vignette" class="text-sm text-slate-100 leading-relaxed border-r-2 border-emerald-500 pr-3"></blockquote>
+            <div id="quiz-question-text" class="text-sm font-bold text-amber-300 pt-2"></div>
+          </div>
+
+          <div id="quiz-options" class="space-y-2"></div>
+
+          <div id="quiz-feedback" class="hidden rounded-xl p-4 border space-y-2 text-xs leading-relaxed">
+            <div id="quiz-feedback-header" class="font-bold text-sm"></div>
+            <p id="quiz-feedback-correct" class="text-slate-200"></p>
+            <p id="quiz-feedback-wrong" class="text-rose-300/90 bg-rose-950/30 p-2.5 rounded-lg border border-rose-500/20"></p>
+          </div>
+
+          <div class="flex items-center justify-between pt-2">
+            <button id="btn-prev-quiz" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">آیتم قبلی</button>
+            <button id="btn-restart-quiz" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700">شروع مجدد آزمون</button>
+            <button id="btn-next-quiz" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">آیتم بعدی</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-live" class="tab-panel hidden space-y-4">
+        <div class="glass-panel rounded-2xl p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <h2 class="text-base font-bold text-white">پنل مربی و سوپرویژن لایو (Live Workshop)</h2>
+              <p class="text-xs text-slate-400">کنترل دستی ۲۴ گره آناتومیک، تغییر زنده چراغ و ثبت تاریخچه مداخلات</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button data-live-light="GREEN" class="live-light-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white">سبز</button>
+              <button data-live-light="AMBER" class="live-light-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-600/80 text-white">هشدار</button>
+              <button data-live-light="RED_STOP" class="live-light-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-600/80 text-white">قرمز</button>
+              <button id="btn-toggle-observer" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 border border-slate-700 text-slate-200">اتصال N24: فعال</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-slate-300">روشن/خاموش دستی گره‌های ماکت در حین رول‌پلی:</span>
+              <button id="btn-clear-live-nodes" class="text-[11px] text-rose-400 hover:text-rose-300">پاک کردن همه گره‌ها</button>
+            </div>
+            <div id="live-nodes-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5"></div>
+          </div>
+
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 space-y-2">
+            <label class="text-xs font-semibold text-sky-400 block">ثبت نیت پرانتزی مداخله یا مشاهده عینی گروه:</label>
+            <div class="flex gap-2">
+              <input id="live-note-input" type="text" placeholder="مثال: [توقف فشار — بررسی وضوح بینایی بیمار پس از افت ادراکی]" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-emerald-500" />
+              <button id="btn-add-live-log" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">ثبت در گزارش</button>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-300">گزارش لحظه‌ای جلسه لایو</span>
+              <button id="btn-copy-live-log" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">کپی گزارش جلسه</button>
+            </div>
+            <div id="live-log-list" class="max-h-48 overflow-y-auto space-y-1.5 text-xs bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/80"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-reference" class="tab-panel hidden space-y-4">
+        <div class="glass-panel rounded-2xl p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <h2 class="text-base font-bold text-white">اطلس مرجع سریع و فرم ارزیابی مصاحبه اولیه</h2>
+              <p class="text-xs text-slate-400">خلاصه ۵ منظر، جدول ۷ منطقه عضلات مخطط، تفکیک خودمختار و چک‌لیست پایان مصاحبه</p>
+            </div>
+            <span id="eval-score-pill" class="text-xs font-bold px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300">تیک خورده: ۰ از ۱۵ شاخص کلیدی</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-right border-collapse">
+              <thead>
+                <tr class="bg-slate-900 text-slate-300 border-b border-slate-800">
+                  <th class="p-2.5">کانال / سیستم</th>
+                  <th class="p-2.5">نشانگان بدنی کلیدی</th>
+                  <th class="p-2.5">روند زمانی و چراغ</th>
+                  <th class="p-2.5">مداخله درمانگر</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                <tr>
+                  <td class="p-2.5 font-bold text-sky-400">عضلات مخطط (N01–N17)</td>
+                  <td class="p-2.5">شست، مشت، ساعد، دهان/چشم، SCM، شانه، آه کشیدن بین‌دنده‌ای، شکم، پاها</td>
+                  <td class="p-2.5 text-emerald-400">نوسان ملایم، افت سریع · چراغ سبز</td>
+                  <td class="p-2.5">ادامه کاوش، شفاف‌سازی دفاع و فشار هدفمند</td>
+                </tr>
+                <tr>
+                  <td class="p-2.5 font-bold text-amber-400">سمپاتیک (N18)</td>
+                  <td class="p-2.5">خشکی دهان و چشم، تعریق، سردی انتهاها، گرگرفتگی، تپش قلب</td>
+                  <td class="p-2.5 text-amber-400">اوج سریع · هشدار / تنظیم</td>
+                  <td class="p-2.5">کاهش موقت فشار و جهت‌دهی به آگاهی بدنی</td>
+                </tr>
+                <tr>
+                  <td class="p-2.5 font-bold text-rose-400">پاراسمپاتیک (N19–N21, N23)</td>
+                  <td class="p-2.5">تهوع، اسیدیته/درد معده، اسهال/یبوست، فوریت ادرار، سرگیجه، سستی پاها</td>
+                  <td class="p-2.5 text-rose-400">ماندگاری طولانی، افت کند · چراغ قرمز</td>
+                  <td class="p-2.5">توقف فوری فشار و بازگرداندن ثبات بدنی</td>
+                </tr>
+                <tr>
+                  <td class="p-2.5 font-bold text-rose-500">ادراکی-شناختی (N22–N24)</td>
+                  <td class="p-2.5">تاری دید، دید تونلی، وزوز گوش، مه ذهنی، گسستگی خارج از بدن</td>
+                  <td class="p-2.5 text-rose-500">خطر بحرانی (FCS) · قرمز مطلق</td>
+                  <td class="p-2.5">ممنوعیت چالش؛ تست واقعیت و شفاف‌سازی ادراک</td>
+                </tr>
+                <tr>
+                  <td class="p-2.5 font-bold text-yellow-400">عبور هیجان اصیل</td>
+                  <td class="p-2.5">۳ جزء: واژه احساس + حس فیزیکی + تکانه عمل (موج صعودی لگن تا دست)</td>
+                  <td class="p-2.5 text-emerald-300">گشایش ناهشیار · سبز پایدار</td>
+                  <td class="p-2.5">تجسم تکانه (Portrayal) و همراهی با موج گناه/سوگ</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="space-y-2">
+            <h3 class="text-sm font-bold text-slate-200">چک‌لیست ارزیابی پایان مصاحبه اولیه (مستند به محور ۱۴)</h3>
+            <div id="eval-checklist" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="fixed bottom-4 left-4 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 border border-emerald-500/40 text-xs text-emerald-300 shadow-xl"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
