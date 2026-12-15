@@ -1,0 +1,10 @@
+{
+  "name": "istdp-somatic-atlas",
+  "version": "0.1.0",
+  "private": false,
+  "description": "ISTDP 3D Anatomical & Somatic Atlas, Traffic Light Simulator, Live Supervision & Quiz Platform",
+  "scripts": {
+    "dev": "npx serve ."
+  },
+  "license": "MIT"
+}
